@@ -40,6 +40,9 @@ for id in KEY_REGISTRY:
 # Threading control
 harp_thread = None
 stop_event = threading.Event()
+manual_input_event = threading.Event()
+manual_state_lock = threading.Lock()
+manual_expected_index = None
 
 def load_harp_sequence():
     """Reads the JSON file dynamically every time it's called."""
@@ -65,8 +68,12 @@ def get_key_name(k1, k2):
         return f"{name1} + {name2}"
     return name1
 
-def run_harp_puzzle(socketio_instance):
+def run_harp_puzzle(socketio_instance, manual=False):
+    global manual_expected_index
     stop_event.clear()
+    manual_input_event.clear()
+    with manual_state_lock:
+        manual_expected_index = None
     
     # Load sequence from file dynamically on play
     harp_sequence = load_harp_sequence()
@@ -82,19 +89,34 @@ def run_harp_puzzle(socketio_instance):
             break
             
         key_desc = get_key_name(k1, k2)
+
+        if manual:
+            with manual_state_lock:
+                manual_expected_index = idx
         
         socketio_instance.emit('gow3: update', {
             'index': idx, 
             'total': len(harp_sequence), 
-            'key': key_desc
+            'key': key_desc,
+            'manual': manual
         })
+
+        if manual:
+            while not stop_event.is_set():
+                if manual_input_event.wait(timeout=0.1):
+                    manual_input_event.clear()
+                    break
+            if stop_event.is_set():
+                socketio_instance.emit('gow3: status', {'status': 'stopped', 'message': 'Sequence stopped by user.'})
+                break
         
         if k2 != 0x00:
             send_keys(k1, key2=k2, release=True)
         else:
             send_key(k1, release=True)
             
-        time.sleep(delay)
+        if not manual:
+            time.sleep(delay)
     else:
         socketio_instance.emit('gow3: status', {'status': 'completed', 'message': 'Sequence completed successfully!'})
 
@@ -107,12 +129,31 @@ def handle_playharp(data):
     global harp_thread
     # Prevent starting a new thread if one is already running
     if harp_thread is None or not harp_thread.is_alive():
-        harp_thread = threading.Thread(target=run_harp_puzzle, args=(socketio,))
+        manual = data.get("mode") == "manual"
+        harp_thread = threading.Thread(target=run_harp_puzzle, args=(socketio, manual))
         harp_thread.start()
+
+@socketio.on("gow3: pressharp")
+def handle_manual_press(data):
+    global manual_expected_index
+    try:
+        index = int(data.get("index"))
+    except (TypeError, ValueError):
+        return
+
+    with manual_state_lock:
+        if manual_expected_index != index:
+            return
+        manual_expected_index = None
+        manual_input_event.set()
 
 @socketio.on("gow3: stopharp")
 def handle_stopharp(data):
+    global manual_expected_index
     stop_event.set() 
+    manual_input_event.set()
+    with manual_state_lock:
+        manual_expected_index = None
 
 ##########################################################
 

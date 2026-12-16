@@ -23,8 +23,13 @@
     #Btn:active { background: #46217d; }
     #playBtn { background: #5a2ca0; }
     #playBtn:active { background: #46217d; }
+    #manualBtn { background: #287a67; }
+    #manualBtn:active { background: #205e50; }
     #stopBtn { background: #c0392b; }
     #stopBtn:active { background: #962d22; }
+    #promptKeyBtn { background: #287a67; }
+    #promptKeyBtn:active { background: #205e50; }
+    #promptKeyBtn:disabled { opacity: 0.6; cursor: default; }
     
     #status-box {
       margin-top: 30px;
@@ -52,6 +57,7 @@
 
   <div class="btn-container">
     <button id="playBtn" onclick="playHarp()">Play Harp</button>
+    <button id="manualBtn" onclick="playHarp('manual')">Prompted Play</button>
     <button id="stopBtn" onclick="stopHarp()">Stop</button>
   </div>
 
@@ -59,31 +65,58 @@
     <div id="status-text" style="opacity: 0.7; font-size: 14px;">Status: Idle</div>
     <div id="current-key">-</div>
     <div id="progress-text" style="font-size: 13px; opacity: 0.5;">Step: 0 / 0</div>
+    <button id="promptKeyBtn" onclick="pressPromptedKey()" hidden disabled>Press -</button>
   </div>
 
 <script>
 const socket = io();
+let promptedIndex = null;
 
-function playHarp() {
-    socket.emit("gow3: playharp", {});
+function playHarp(mode = "automatic") {
+    promptedIndex = null;
+    const promptButton = document.getElementById("promptKeyBtn");
+    promptButton.hidden = true;
+    promptButton.disabled = true;
+    socket.emit("gow3: playharp", { mode });
 }
 
 function stopHarp() {
     socket.emit("gow3: stopharp", {});
+    promptedIndex = null;
+    const promptButton = document.getElementById("promptKeyBtn");
+    promptButton.hidden = true;
+    promptButton.disabled = true;
+}
+
+function pressPromptedKey() {
+    if (promptedIndex === null) return;
+    document.getElementById("promptKeyBtn").disabled = true;
+    socket.emit("gow3: pressharp", { index: promptedIndex });
 }
 
 // Listen for live note updates from backend
 socket.on("gow3: update", (data) => {
-    document.getElementById("status-text").innerText = "Playing Sequence...";
+    document.getElementById("status-text").innerText = data.manual
+        ? "Waiting for your input..."
+        : "Playing Sequence...";
     document.getElementById("current-key").innerText = data.key;
     document.getElementById("progress-text").innerText = `Step: ${data.index} / ${data.total}`;
+    promptedIndex = data.manual ? data.index : null;
+    const promptButton = document.getElementById("promptKeyBtn");
+    promptButton.hidden = !data.manual;
+    promptButton.disabled = !data.manual;
+    promptButton.innerText = `Press ${data.key}`;
 });
 
 // Listen for status changes (started, stopped, completed)
 socket.on("gow3: status", (data) => {
     document.getElementById("status-text").innerText = data.message;
-    if (data.status === 'stopped' || data.status === 'completed') {
+    if (data.status === 'stopped' || data.status === 'completed' || data.status === 'error') {
         document.getElementById("current-key").innerText = "-";
+        promptedIndex = null;
+        const promptButton = document.getElementById("promptKeyBtn");
+        promptButton.hidden = true;
+        promptButton.disabled = true;
     }
 });
 </script>
