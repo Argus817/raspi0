@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edit Spell Layout</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body data-page="edit">
+  <main class="panel wide">
+    <a class="button" href="/hogwarts-legacy">Back</a>
+    <h1>Edit Spell Sets</h1>
+    <div id="edit-sets"></div>
+    <h2>All Spells</h2>
+    <div id="palette" class="spell-grid"></div>
+    <p id="selection-status" aria-live="polite">No selection</p>
+    <div class="button-row">
+      <button id="clear-selection" type="button">Clear Selection</button>
+      <button id="save-layout" type="button">Save &amp; Return</button>
+    </div>
+    <p id="save-status" role="status"></p>
+  </main>
+</body>
+</html>

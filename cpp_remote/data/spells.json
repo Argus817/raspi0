@@ -1,0 +1,127 @@
+{
+    "all_spells": {
+        "Accio": {
+            "icon": "Accio_icon.png",
+            "type": "force"
+        },
+        "Arresto Momentum": {
+            "icon": "Arresto_Momentum_icon.png",
+            "type": "control"
+        },
+        "Avada Kedavra": {
+            "icon": "Avada_Kedavra_icon.png",
+            "type": "forbidden"
+        },
+        "Bombarda": {
+            "icon": "Bombarda_icon.png",
+            "type": "damage"
+        },
+        "Confringo": {
+            "icon": "Confringo_icon.png",
+            "type": "damage"
+        },
+        "Crucio": {
+            "icon": "Crucio_icon.png",
+            "type": "forbidden"
+        },
+        "Depulso": {
+            "icon": "Depulso_icon.png",
+            "type": "force"
+        },
+        "Descendo": {
+            "icon": "Descendo_icon.png",
+            "type": "force"
+        },
+        "Diffindo": {
+            "icon": "Diffindo_icon.png",
+            "type": "damage"
+        },
+        "Disillusionment": {
+            "icon": "Disillusionment_icon.png",
+            "type": "utility"
+        },
+        "Expelliarmus": {
+            "icon": "Expelliarmus_icon.png",
+            "type": "damage"
+        },
+        "Flipendo": {
+            "icon": "Flipendo_icon.png",
+            "type": "force"
+        },
+        "Glacius": {
+            "icon": "Glacius_icon.png",
+            "type": "control"
+        },
+        "Imperio": {
+            "icon": "Imperio_icon.png",
+            "type": "forbidden"
+        },
+        "Levioso": {
+            "icon": "Levioso_icon.png",
+            "type": "control"
+        },
+        "Lumos": {
+            "icon": "Lumos_icon.png",
+            "type": "utility"
+        },
+        "Reparo": {
+            "icon": "Reparo_icon.png",
+            "type": "utility"
+        },
+        "Transformation": {
+            "icon": "Transformation_icon.png",
+            "type": "control"
+        },
+        "Wingardium Leviosa": {
+            "icon": "Wingardium_Leviosa_icon.png",
+            "type": "utility"
+        }
+    },
+    "spell_order": [
+        "Accio",
+        "Depulso",
+        "Descendo",
+        "Flipendo",
+        "Arresto Momentum",
+        "Glacius",
+        "Levioso",
+        "Transformation",
+        "Bombarda",
+        "Confringo",
+        "Diffindo",
+        "Expelliarmus",
+        "Crucio",
+        "Imperio",
+        "Avada Kedavra",
+        "Lumos",
+        "Reparo",
+        "Wingardium Leviosa",
+        "Disillusionment"
+    ],
+    "spell_sets": {
+        "1": {
+            "1": "Levioso",
+            "2": "Expelliarmus",
+            "3": "Depulso",
+            "4": "Crucio"
+        },
+        "2": {
+            "1": "Glacius",
+            "2": "Diffindo",
+            "3": "Flipendo",
+            "4": "Imperio"
+        },
+        "3": {
+            "1": "Arresto Momentum",
+            "2": "Confringo",
+            "3": "Descendo",
+            "4": "Avada Kedavra"
+        },
+        "4": {
+            "1": "Transformation",
+            "2": "Bombarda",
+            "3": "Accio",
+            "4": "Lumos"
+        }
+    }
+}

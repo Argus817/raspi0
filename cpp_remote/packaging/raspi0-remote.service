@@ -1,0 +1,19 @@
+[Unit]
+Description=Raspberry Pi USB Remote Web Interface
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/raspi0-remote --port 8080 --data-dir /var/lib/raspi0-remote --web-root /usr/share/raspi0-remote/web
+Restart=on-failure
+RestartSec=2
+User=root
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/raspi0-remote /dev/hidg0 /dev/hidg2
+
+[Install]
+WantedBy=multi-user.target

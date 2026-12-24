@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>God of War III Harp Controller</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body data-page="gow3">
+  <main class="panel">
+    <a class="button" href="/">Home</a>
+    <h1>God of War III Harp Controller</h1>
+    <div class="button-row">
+      <button id="play" type="button">Play Harp</button>
+      <button id="manual" class="green" type="button">Prompted Play</button>
+      <button id="stop" class="red" type="button">Stop</button>
+    </div>
+    <section class="status-box" aria-live="polite">
+      <div id="status-text">Status: Idle</div>
+      <div id="current-key" class="current-key">-</div>
+      <div id="progress-text">Step: 0 / 0</div>
+      <button id="prompt" class="green" type="button" hidden disabled>Press -</button>
+    </section>
+  </main>
+</body>
+</html>
