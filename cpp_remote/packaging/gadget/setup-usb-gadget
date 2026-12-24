@@ -104,3 +104,12 @@ ln -s "$G/configs/c.1" "$G/os_desc/"
 
 write_value "$G/UDC" "$UDC"
 udevadm trigger --action=add --subsystem-match=misc
+udevadm settle --timeout=10
+for device in /dev/hidg0 /dev/hidg1 /dev/hidg2; do
+    if [ ! -c "$device" ]; then
+        echo "HID gadget device node $device was not created." >&2
+        exit 1
+    fi
+    chgrp raspi0-remote "$device"
+    chmod 0660 "$device"
+done
