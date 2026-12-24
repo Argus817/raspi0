@@ -20,16 +20,18 @@ setup_boot() {
     fi
 
     cp -an "$boot_config" "$boot_config.raspi0-remote-backup"
+    boot_changed=0
     if grep -Eq '^[[:space:]]*dtoverlay=dwc2,dr_mode=host([,[:space:]]|$)' "$boot_config"; then
-        echo "The boot configuration selects dwc2 host mode; remove that conflicting overlay first." >&2
-        exit 1
+        sed -i -E \
+            's/^([[:space:]]*dtoverlay=dwc2,dr_mode=)host([,[:space:]]|$)/\1peripheral\2/' \
+            "$boot_config"
+        boot_changed=1
     fi
     active_section=$(awk '/^[[:space:]]*\[[^]]+\]/ {section=$0} END {gsub(/[[:space:]]/, "", section); print section}' "$boot_config")
-    boot_changed=0
     if [ "$active_section" = "[all]" ]; then
         if ! awk '
             /^[[:space:]]*\[[^]]+\]/ { in_all=($0 ~ /^[[:space:]]*\[all\][[:space:]]*$/) }
-            in_all && $0 == "dtoverlay=dwc2,dr_mode=peripheral" { found=1 }
+            in_all && $0 ~ /^[[:space:]]*dtoverlay=dwc2,dr_mode=peripheral([,[:space:]]|$)/ { found=1 }
             END { exit !found }
         ' "$boot_config"; then
             if [ -s "$boot_config" ] && [ -n "$(tail -c 1 "$boot_config")" ]; then
