@@ -1,0 +1,16 @@
+[connection]
+id=raspi0-usb-shared
+uuid=fe15ed09-b925-426d-93b1-795624145fbd
+type=ethernet
+interface-name=usb0
+autoconnect=true
+autoconnect-priority=10
+
+[ethernet]
+
+[ipv4]
+method=shared
+address1=10.12.194.1/28
+
+[ipv6]
+method=link-local

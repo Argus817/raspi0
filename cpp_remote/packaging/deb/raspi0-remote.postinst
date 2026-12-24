@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    configure)
+        getent group raspi0-remote >/dev/null || addgroup --system raspi0-remote
+        if ! id raspi0-remote >/dev/null 2>&1; then
+            adduser --system --ingroup raspi0-remote --no-create-home \
+                --home /var/lib/raspi0-remote --shell /usr/sbin/nologin raspi0-remote
+        fi
+        install -d -o raspi0-remote -g raspi0-remote -m 0750 /var/lib/raspi0-remote
+        for file in spells.json harp_sequence.json; do
+            if [ ! -e "/var/lib/raspi0-remote/$file" ]; then
+                install -o raspi0-remote -g raspi0-remote -m 0640 \
+                    "/usr/share/raspi0-remote/defaults/$file" "/var/lib/raspi0-remote/$file"
+            fi
+        done
+        chown raspi0-remote:raspi0-remote /var/lib/raspi0-remote/*.json
+        udevadm control --reload-rules
+        udevadm trigger --subsystem-match=misc
+        systemctl daemon-reload
+        systemctl enable --now raspi0-remote.service
+        ;;
+esac
+
+exit 0

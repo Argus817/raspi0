@@ -1,43 +1,126 @@
 # raspi0-remote
 
-A separate C++ replacement for the Flask UI in `existing_python/`. It serves a
-mobile-friendly web interface, sends the same fixed game inputs to `/dev/hidg0`
-and `/dev/hidg2`, and keeps Hogwarts spell layouts in a writable data directory.
-The browser uses plain HTTP requests and 500 ms polling; it does not need Flask,
-Socket.IO, or a Python runtime.
+A C++ replacement for the Flask UI in `existing_python/`, targeted at a
+Raspberry Pi Zero W running Raspberry Pi OS Lite (32-bit) Trixie (`armhf`).
+The UI keeps the existing game controls, sends fixed reports to `/dev/hidg0`
+and `/dev/hidg2`, and stores editable spell data separately from the executable.
 
-## Build and run
+## Network and access
 
-Build on Debian/Raspberry Pi OS with a C++17 compiler, CMake, and json-c:
+The setup package configures:
+
+- The Pi Zero W OTG port as one composite USB configuration containing HID and
+  RNDIS Ethernet. Windows 10/11 can use its in-box RNDIS driver; Linux hosts
+  use the standard `rndis_host` kernel driver. RNDIS is used on both hosts so
+  the HID function and network function share one USB configuration.
+- A WPA2 2.4 GHz Wi-Fi access point named `PiZero-Remote` at
+  `192.168.4.1/24`. The default password is `PiZeroRemote-ChangeMe`.
+- NetworkManager USB profiles that first try to obtain a DHCP lease and
+  gateway from host Internet Connection Sharing. If the host does not provide
+  one, the Pi switches to USB shared mode at `10.12.194.1/28` and serves DHCP
+  to the connected host. This allows a direct USB connection without ARP
+  lookup and lets Windows or Linux host sharing provide the Pi an update route.
+- NetworkManager shared mode on the AP, so clients can use the host's USB
+  internet connection when it is being shared.
+
+Open `http://192.168.4.1:8080` from a phone or computer connected to the Pi AP.
+In direct USB fallback mode, open `http://10.12.194.1:8080`. When USB host
+sharing is enabled, the Pi obtains its address from the host; the AP address
+remains stable regardless.
+
+**Change the public AP password before using the device around untrusted
+people.** The app has no login and AP clients can invoke its predefined HID
+actions. Edit `/etc/raspi0-remote/access-point.conf` (`AP_SSID` and
+`AP_PASSWORD`), then run:
+
+```sh
+sudo raspi0-gadget-setup configure-ap
+```
+
+The setup command applies the changes through NetworkManager. Credentials may
+contain letters, digits, dot, underscore, and hyphen; the password must be
+8–63 characters. The AP profile itself is stored in
+`/etc/NetworkManager/system-connections/raspi0-remote-ap.nmconnection`.
+
+## Build and download the Debian packages
+
+GitHub Actions builds and tests the project when changes under `cpp_remote/`
+are pushed or proposed in a pull request. The package job runs in a Raspberry
+Pi OS Lite Trixie 32-bit ARMv6 environment under emulation, so the executable
+and its dependencies target the Pi Zero W rather than generic ARMv7 `armhf`.
+To start a build manually, select **Actions → Build ARMv6 Debian packages →
+Run workflow** in GitHub.
+
+After a successful run, download the `raspi0-packages-armhf` artifact from that
+workflow run. It contains:
+
+- `raspi0-gadget-setup_<version>_armhf.deb` configures USB OTG, the AP,
+  NetworkManager profiles, permissions, and boot services. Install this package
+  manually first; it edits `/boot/firmware/config.txt` and requires a reboot.
+- `raspi0-remote_<version>_armhf.deb` installs the C++ executable, web assets,
+  defaults, and an enabled systemd service. It depends on
+  `raspi0-gadget-setup` and starts automatically. Its version includes the
+  GitHub Actions run number so later artifacts can upgrade an earlier install.
+  The setup package remains at version `1.0.0`; bump `GADGET_VERSION` in the
+  workflow when making a setup-package release.
+
+After extracting the artifact on the Pi, install the packages in this order
+(the globs assume one artifact's packages are in the current directory):
+
+```sh
+sudo apt install ./raspi0-gadget-setup_*_armhf.deb
+sudo reboot
+sudo apt install ./raspi0-remote_*_armhf.deb
+```
+
+Install the setup package while the existing connection is still available.
+Its post-install step stages the AP profile but does not activate it until
+reboot, avoiding an unexpected Wi-Fi disconnect during installation. The AP
+profile autoconnects on the next boot. To install or upgrade only the web
+package afterward, use `packaging/install.sh [path-to-raspi0-remote.deb]`.
+User-edited spell configuration is kept in `/var/lib/raspi0-remote` across
+web-package upgrades.
+
+Run the app installer as root, for example:
+
+```sh
+sudo ./packaging/install.sh ./raspi0-remote_*_armhf.deb
+```
+
+The Pi's OTG/data port is the micro-USB port closest to HDMI; the other
+micro-USB port is for power. A charge-only USB cable will not provide data.
+Windows support is aimed at Windows 10/11 built-in RNDIS. On Linux, the host
+kernel must include or load `rndis_host`. Host Internet Connection Sharing
+must be enabled on the host's internet-facing adapter for the Pi to use that
+host's internet; without it, the stable direct USB link still works.
+
+Useful diagnostics after setup:
+
+```sh
+sudo raspi0-gadget-setup status
+systemctl status raspi0-usb-gadget raspi0-usb-ics raspi0-remote
+journalctl -u raspi0-usb-gadget -u raspi0-usb-ics -u raspi0-remote
+```
+
+The implementation follows the USB gadget and NetworkManager approach used by
+Raspberry Pi OS Trixie. See the [Raspberry Pi USB gadget Trixie notes](https://github.com/raspberrypi/rpi-usb-gadget/tree/pios/trixie)
+and [Raspberry Pi NetworkManager documentation](https://www.raspberrypi.com/documentation/configuration/networkmanager.md).
+
+## Standalone build and HID-free testing
+
+On a development machine with C++17, CMake, and json-c:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-```
-
-For a local smoke test from this directory:
-
-```sh
+ctest --test-dir build --output-on-failure
 ./build/raspi0-remote --port 8080 --data-dir ./data --web-root ./web
 ```
 
-Open `http://<device-address>:8080`. When `/dev/hidg0` or `/dev/hidg2` is
-missing, HID reports are printed as hex to the service's standard output and
-the request continues, allowing the UI to be tested on a regular computer.
-Other device errors, such as permission failures, remain explicit errors.
-
-To try it from another computer on the same network, run the command above on
-the host that will serve the UI, then open
-`http://<host-LAN-IP>:8080` in the other computer's browser. The host firewall
-must allow TCP port 8080. Buttons will print reports on the server host rather
-than sending keystrokes when the HID device files are absent.
-
-The executable is one service binary, but the web pages/icons and mutable JSON
-files are separate package data so they can be managed and updated safely.
-`packaging/install.sh` installs the binary, web assets, defaults, and systemd
-unit, seeds `/var/lib/raspi0-remote` only when configuration files are absent,
-and enables the service. Run it as root after building. Runtime spell edits
-remain in `/var/lib/raspi0-remote` and survive application upgrades.
+Open `http://<server-computer-LAN-IP>:8080` on another computer on that
+network; allow TCP port 8080 through the server firewall. If the `/dev/hidg*`
+files are missing, the server prints the corresponding reports as hex rather
+than sending them.
 
 ## Code layout
 

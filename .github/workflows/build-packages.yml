@@ -1,0 +1,71 @@
+name: Build ARMv6 Debian packages
+
+on:
+  push:
+    paths:
+      - "cpp_remote/**"
+      - ".github/workflows/build-packages.yml"
+  pull_request:
+    paths:
+      - "cpp_remote/**"
+      - ".github/workflows/build-packages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake libjson-c-dev
+      - name: Build and test on the runner
+        run: |
+          cmake -S cpp_remote -B cpp_remote/build-host -DCMAKE_BUILD_TYPE=Release
+          cmake --build cpp_remote/build-host -j 2
+          ctest --test-dir cpp_remote/build-host --output-on-failure
+      - name: Check packaging shell scripts
+        run: |
+          find cpp_remote/packaging -type f \( -name '*.sh' -o -name 'raspi0-gadget-setup' -o -name 'setup-usb-gadget' -o -name 'stop-usb-gadget' -o -name 'usb-ics-watch' \) -exec sh -n {} +
+
+  build-packages:
+    needs: host-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable ARM emulation
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - name: Build packages in Raspberry Pi OS Trixie ARMv6
+        env:
+          VERSION: 0.1.0+${{ github.run_number }}
+          GADGET_VERSION: 1.0.0
+        run: |
+          docker run --rm --platform linux/arm/v6 \
+            --entrypoint /bin/sh \
+            --env VERSION \
+            --env GADGET_VERSION \
+            --volume "$GITHUB_WORKSPACE/cpp_remote:/src" \
+            --workdir /src \
+            vascoguita/raspios:armhf-trixie \
+            -ec '
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+                build-essential cmake pkg-config libjson-c-dev dpkg-dev
+              ./packaging/build-packages.sh
+              set -- build/packages/raspi0-gadget-setup_*_armhf.deb
+              test "$(dpkg-deb --field "$1" Architecture)" = armhf
+              set -- build/packages/raspi0-remote_*_armhf.deb
+              test "$(dpkg-deb --field "$1" Architecture)" = armhf
+            '
+      - name: Upload Debian packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: raspi0-packages-armhf
+          path: cpp_remote/build/packages/*.deb
+          if-no-files-found: error

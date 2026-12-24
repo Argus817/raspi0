@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ]; then
+    systemctl disable --now raspi0-remote.service || true
+fi
+
+exit 0

@@ -1,0 +1,11 @@
+Package: raspi0-gadget-setup
+Version: @VERSION@
+Section: admin
+Priority: optional
+Architecture: armhf
+Depends: adduser, network-manager, dnsmasq-base, iproute2, kmod, systemd, udev
+Conflicts: rpi-usb-gadget
+Maintainer: raspi0-remote maintainers
+Description: Composite USB HID and cross-platform Ethernet gadget setup for Pi Zero W
+ Configures Raspberry Pi Zero W USB OTG for HID and RNDIS Ethernet,
+ NetworkManager Wi-Fi access point, and automatic USB host-sharing fallback.

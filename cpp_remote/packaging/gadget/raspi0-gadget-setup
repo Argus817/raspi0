@@ -1,0 +1,196 @@
+#!/bin/sh
+set -eu
+
+CONFIG=/etc/raspi0-remote/access-point.conf
+PROFILE_DIR=/etc/NetworkManager/system-connections
+USB_GADGET=/sys/kernel/config/usb_gadget/raspi0-remote
+
+require_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "Run this command as root." >&2
+        exit 1
+    fi
+}
+
+setup_boot() {
+    boot_config=/boot/firmware/config.txt
+    if [ ! -f "$boot_config" ]; then
+        echo "Cannot find $boot_config; expected Raspberry Pi OS Trixie." >&2
+        exit 1
+    fi
+
+    cp -an "$boot_config" "$boot_config.raspi0-remote-backup"
+    if grep -Eq '^[[:space:]]*dtoverlay=dwc2,dr_mode=host([,[:space:]]|$)' "$boot_config"; then
+        echo "The boot configuration selects dwc2 host mode; remove that conflicting overlay first." >&2
+        exit 1
+    fi
+    active_section=$(awk '/^[[:space:]]*\[[^]]+\]/ {section=$0} END {gsub(/[[:space:]]/, "", section); print section}' "$boot_config")
+    boot_changed=0
+    if [ "$active_section" = "[all]" ]; then
+        if ! awk '
+            /^[[:space:]]*\[[^]]+\]/ { in_all=($0 ~ /^[[:space:]]*\[all\][[:space:]]*$/) }
+            in_all && $0 == "dtoverlay=dwc2,dr_mode=peripheral" { found=1 }
+            END { exit !found }
+        ' "$boot_config"; then
+            if [ -s "$boot_config" ] && [ -n "$(tail -c 1 "$boot_config")" ]; then
+                printf '\n' >> "$boot_config"
+            fi
+            printf 'dtoverlay=dwc2,dr_mode=peripheral\n' >> "$boot_config"
+            boot_changed=1
+        fi
+    else
+        if [ -s "$boot_config" ] && [ -n "$(tail -c 1 "$boot_config")" ]; then
+            printf '\n' >> "$boot_config"
+        fi
+        printf '\n[all]\ndtoverlay=dwc2,dr_mode=peripheral\n' >> "$boot_config"
+        boot_changed=1
+    fi
+    if ! grep -Eq '^[[:space:]]*dtoverlay=dwc2([,[:space:]]|$)' "$boot_config"; then
+        echo "Failed to write the dwc2 peripheral overlay to $boot_config." >&2
+        exit 1
+    fi
+    if [ "$boot_changed" -eq 1 ]; then
+        sync -f "$boot_config" 2>/dev/null || sync
+    fi
+
+    install -d -m 0755 /etc/modules-load.d
+    cat > /etc/modules-load.d/raspi0-remote-gadget.conf <<'EOF'
+dwc2
+libcomposite
+EOF
+}
+
+write_network_profiles() {
+    install -d -m 0700 "$PROFILE_DIR"
+    install -m 0600 "$SCRIPT_DIR/network/raspi0-usb-client.nmconnection" "$PROFILE_DIR/"
+    install -m 0600 "$SCRIPT_DIR/network/raspi0-usb-shared.nmconnection" "$PROFILE_DIR/"
+    install -d -m 0755 /etc/NetworkManager/conf.d
+    install -m 0644 "$SCRIPT_DIR/90-raspi0-remote-gadget.conf" \
+        /etc/NetworkManager/conf.d/90-raspi0-remote-gadget.conf
+    if [ "${1:-}" != defer ]; then
+        if nmcli -t -f RUNNING general 2>/dev/null | grep -qx running; then
+            nmcli connection reload
+        else
+            echo "NetworkManager is not running; staged profiles will load at boot."
+        fi
+    fi
+}
+
+configure_ap() {
+    if [ ! -r "$CONFIG" ]; then
+        echo "Missing AP configuration: $CONFIG" >&2
+        exit 1
+    fi
+    # shellcheck disable=SC1090
+    . "$CONFIG"
+    case "${AP_SSID:-}" in
+        ""|*[!A-Za-z0-9._-]*)
+            echo "AP_SSID must use 1-32 letters, digits, dot, underscore, or hyphen." >&2
+            exit 1
+            ;;
+    esac
+    if [ "${#AP_SSID}" -gt 32 ]; then
+        echo "AP_SSID must be at most 32 characters." >&2
+        exit 1
+    fi
+    case "${AP_PASSWORD:-}" in
+        ????????*) ;;
+        *)
+            echo "AP_PASSWORD must contain at least 8 characters." >&2
+            exit 1
+            ;;
+    esac
+    if [ "${#AP_PASSWORD}" -gt 63 ]; then
+        echo "AP_PASSWORD must be at most 63 characters." >&2
+        exit 1
+    fi
+    case "$AP_PASSWORD" in
+        *[!A-Za-z0-9._-]*)
+            echo "AP_PASSWORD may use letters, digits, dot, underscore, and hyphen." >&2
+            exit 1
+            ;;
+    esac
+
+    install -d -m 0700 "$PROFILE_DIR"
+    profile="$PROFILE_DIR/raspi0-remote-ap.nmconnection"
+    temporary="$profile.tmp"
+    cat > "$temporary" <<EOF
+[connection]
+id=raspi0-remote-ap
+uuid=5200a8ea-38bc-4d7d-97fb-4b432d4dd242
+type=wifi
+interface-name=wlan0
+autoconnect=true
+autoconnect-priority=100
+
+[wifi]
+mode=ap
+ssid=$AP_SSID
+band=bg
+channel=6
+
+[wifi-security]
+key-mgmt=wpa-psk
+psk=$AP_PASSWORD
+
+[ipv4]
+method=shared
+address1=192.168.4.1/24
+
+[ipv6]
+method=disabled
+EOF
+    chmod 0600 "$temporary"
+    mv -f "$temporary" "$profile"
+    if [ "${1:-}" != defer ]; then
+        if nmcli -t -f RUNNING general 2>/dev/null | grep -qx running; then
+            nmcli connection reload
+        else
+            echo "NetworkManager is not running; the AP profile will load at boot."
+        fi
+    fi
+    echo "Access point '$AP_SSID' configured. Web interface: http://192.168.4.1:8080"
+}
+
+show_status() {
+    echo "USB gadget:"
+    if [ -r "$USB_GADGET/UDC" ]; then
+        printf '  controller: %s\n' "$(cat "$USB_GADGET/UDC")"
+    else
+        echo "  not configured or not bound"
+    fi
+    echo "USB network interface:"
+    nmcli -f GENERAL.STATE,GENERAL.CONNECTION,IP4.ADDRESS,IP4.GATEWAY \
+        device show usb0 2>/dev/null || true
+    echo "Wi-Fi access point:"
+    nmcli -f GENERAL.STATE,GENERAL.CONNECTION,IP4.ADDRESS \
+        device show wlan0 2>/dev/null || true
+}
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+require_root
+case "${1:-}" in
+    enable)
+        setup_boot
+        write_network_profiles defer
+        configure_ap defer
+        if systemctl is-enabled --quiet usb_media_remote.service 2>/dev/null; then
+            systemctl disable --now usb_media_remote.service
+        fi
+        systemctl enable raspi0-usb-gadget.service raspi0-usb-ics.service
+        echo "Setup is staged. Reboot the Pi to activate USB gadget mode."
+        ;;
+    configure-ap)
+        configure_ap
+        if [ "$(nmcli -t -f RUNNING general 2>/dev/null || true)" = running ]; then
+            nmcli connection up raspi0-remote-ap
+        fi
+        ;;
+    status)
+        show_status
+        ;;
+    *)
+        echo "Usage: raspi0-gadget-setup {enable|configure-ap|status}" >&2
+        exit 2
+        ;;
+esac

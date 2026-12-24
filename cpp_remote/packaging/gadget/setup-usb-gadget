@@ -1,0 +1,106 @@
+#!/bin/sh
+set -eu
+
+G=/sys/kernel/config/usb_gadget/raspi0-remote
+UDC_DIR=/sys/class/udc
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+first_udc() {
+    for entry in "$UDC_DIR"/*; do
+        [ -e "$entry" ] && basename "$entry" && return 0
+    done
+    return 1
+}
+
+write_value() {
+    printf '%s\n' "$2" > "$1"
+}
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "USB gadget setup must run as root." >&2
+    exit 1
+fi
+
+modprobe libcomposite
+modprobe usb_f_hid
+modprobe usb_f_rndis
+if [ ! -d /sys/kernel/config/usb_gadget ]; then
+    mount -t configfs none /sys/kernel/config
+fi
+
+attempt=0
+until UDC=$(first_udc); do
+    attempt=$((attempt + 1))
+    if [ "$attempt" -ge 15 ]; then
+        echo "No USB device controller found; check dtoverlay=dwc2,dr_mode=peripheral." >&2
+        exit 1
+    fi
+    sleep 1
+done
+
+if [ -d "$G" ]; then
+    "$SCRIPT_DIR/stop-usb-gadget"
+fi
+
+mkdir -p "$G/strings/0x409" \
+    "$G/configs/c.1/strings/0x409" \
+    "$G/functions/hid.usb0" \
+    "$G/functions/hid.usb1" \
+    "$G/functions/hid.usb2" \
+    "$G/functions/rndis.usb0"
+
+write_value "$G/idVendor" 0x1d6b
+write_value "$G/idProduct" 0x0105
+write_value "$G/bcdDevice" 0x0201
+write_value "$G/bcdUSB" 0x0200
+write_value "$G/bDeviceClass" 0xEF
+write_value "$G/bDeviceSubClass" 0x02
+write_value "$G/bDeviceProtocol" 0x01
+write_value "$G/strings/0x409/serialnumber" "$(awk '/^Serial/ {print $3; exit}' /proc/cpuinfo)"
+write_value "$G/strings/0x409/manufacturer" "Raspberry Pi Remote"
+write_value "$G/strings/0x409/product" "Pi Zero HID and Ethernet"
+write_value "$G/configs/c.1/strings/0x409/configuration" "RNDIS (Windows)"
+write_value "$G/configs/c.1/bmAttributes" 0x80
+write_value "$G/configs/c.1/MaxPower" 250
+
+write_value "$G/functions/hid.usb0/protocol" 1
+write_value "$G/functions/hid.usb0/subclass" 1
+write_value "$G/functions/hid.usb0/report_length" 8
+printf '%b' '\x05\x01\x09\x06\xa1\x01\x05\x07\x19\xe0\x29\xe7\x15\x00\x25\x01\x75\x01\x95\x08\x81\x02\x95\x01\x75\x08\x81\x03\x95\x05\x75\x01\x05\x08\x19\x01\x29\x05\x91\x02\x95\x01\x75\x03\x91\x03\x95\x06\x75\x08\x15\x00\x25\x65\x05\x07\x19\x00\x29\x65\x81\x00\xc0' > "$G/functions/hid.usb0/report_desc"
+
+write_value "$G/functions/hid.usb1/protocol" 0
+write_value "$G/functions/hid.usb1/subclass" 0
+write_value "$G/functions/hid.usb1/report_length" 1
+printf '%b' '\x05\x0c\x09\x01\xa1\x01\x75\x10\x95\x01\x15\x00\x26\xff\x03\x19\x00\x2a\xff\x03\x81\x00\xc0' > "$G/functions/hid.usb1/report_desc"
+
+write_value "$G/functions/hid.usb2/protocol" 2
+write_value "$G/functions/hid.usb2/subclass" 1
+write_value "$G/functions/hid.usb2/report_length" 6
+printf '%b' '\x05\x01\x09\x02\xa1\x01\x09\x01\xa1\x00\x85\x01\x05\x09\x19\x01\x29\x03\x15\x00\x25\x01\x95\x03\x75\x01\x81\x02\x95\x01\x75\x05\x81\x03\x05\x01\x09\x30\x09\x31\x15\x81\x25\x7f\x75\x08\x95\x02\x81\x06\x95\x02\x75\x08\x81\x01\xc0\xc0\x05\x01\x09\x02\xa1\x01\x09\x01\xa1\x00\x85\x02\x05\x09\x19\x01\x29\x03\x15\x00\x25\x01\x95\x03\x75\x01\x81\x02\x95\x01\x75\x05\x81\x01\x05\x01\x09\x30\x09\x31\x15\x00\x26\xff\x7f\x95\x02\x75\x10\x81\x02\xc0\xc0' > "$G/functions/hid.usb2/report_desc"
+
+write_value "$G/functions/rndis.usb0/ifname" 'usb%d'
+SERIAL=$(awk '/^Serial/ {print $3; exit}' /proc/cpuinfo)
+if [ -z "$SERIAL" ]; then
+    SERIAL=$(cat /etc/machine-id)
+fi
+mac_from_hash() {
+    printf '%s-%s' "$SERIAL" "$1" | sha256sum |
+        sed -E 's/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2}).*/02:\1:\2:\3:\4:\5/'
+}
+write_value "$G/functions/rndis.usb0/dev_addr" "$(mac_from_hash device)"
+write_value "$G/functions/rndis.usb0/host_addr" "$(mac_from_hash host)"
+
+write_value "$G/os_desc/use" 1
+write_value "$G/os_desc/b_vendor_code" 0xcd
+write_value "$G/os_desc/qw_sign" MSFT100
+write_value "$G/functions/rndis.usb0/os_desc/interface.rndis/compatible_id" RNDIS
+write_value "$G/functions/rndis.usb0/os_desc/interface.rndis/sub_compatible_id" 5162001
+
+ln -s "$G/functions/hid.usb0" "$G/configs/c.1/"
+ln -s "$G/functions/hid.usb1" "$G/configs/c.1/"
+ln -s "$G/functions/hid.usb2" "$G/configs/c.1/"
+ln -s "$G/functions/rndis.usb0" "$G/configs/c.1/"
+ln -s "$G/configs/c.1" "$G/os_desc/"
+
+write_value "$G/UDC" "$UDC"
+udevadm trigger --action=add --subsystem-match=misc

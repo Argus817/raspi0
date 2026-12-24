@@ -1,0 +1,14 @@
+[Unit]
+Description=Select USB host-internet or direct-link networking
+After=NetworkManager.service raspi0-usb-gadget.service
+Wants=NetworkManager.service
+Requires=raspi0-usb-gadget.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/raspi0-gadget-setup/usb-ics-watch
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

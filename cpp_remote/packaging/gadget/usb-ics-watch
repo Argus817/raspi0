@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+
+CLIENT_PROFILE="raspi0-usb-client"
+SHARED_PROFILE="raspi0-usb-shared"
+USB_IFACE=usb0
+SLEEP_SECONDS=20
+
+has_host_gateway() {
+    gateway=$(nmcli -g IP4.GATEWAY device show "$USB_IFACE" 2>/dev/null || true)
+    address=$(nmcli -g IP4.ADDRESS device show "$USB_IFACE" 2>/dev/null | head -n 1 || true)
+    case "$address" in
+        ""|169.254.*) return 1 ;;
+    esac
+    [ -n "$gateway" ] && [ "$gateway" != "--" ]
+}
+
+while :; do
+    active=$(nmcli -g GENERAL.CONNECTION device show "$USB_IFACE" 2>/dev/null || true)
+    if [ "$active" = "$CLIENT_PROFILE" ] && has_host_gateway; then
+        sleep "$SLEEP_SECONDS"
+        continue
+    fi
+
+    if [ "$active" != "$CLIENT_PROFILE" ] &&
+        nmcli --wait 15 connection up "$CLIENT_PROFILE" ifname "$USB_IFACE" >/dev/null 2>&1; then
+        attempt=0
+        while [ "$attempt" -lt 12 ] && ! has_host_gateway; do
+            attempt=$((attempt + 1))
+            sleep 1
+        done
+        if has_host_gateway; then
+            continue
+        fi
+    fi
+
+    nmcli --wait 10 connection up "$SHARED_PROFILE" ifname "$USB_IFACE" >/dev/null 2>&1 || \
+        logger -t raspi0-usb-ics "could not activate USB shared profile"
+    sleep "$SLEEP_SECONDS"
+done

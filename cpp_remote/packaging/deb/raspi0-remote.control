@@ -1,0 +1,9 @@
+Package: raspi0-remote
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: armhf
+Depends: adduser, raspi0-gadget-setup (>= @GADGET_VERSION@), libjson-c5, libc6, libstdc++6, systemd
+Maintainer: raspi0-remote maintainers
+Description: Lightweight web interface for a Raspberry Pi Zero USB HID gadget
+ Serves the local controller UI and sends predefined keyboard and mouse HID reports.

@@ -1,0 +1,15 @@
+[Unit]
+Description=Composite USB Ethernet and HID gadget
+After=systemd-modules-load.service sys-kernel-config.mount NetworkManager.service
+Wants=NetworkManager.service
+Before=raspi0-usb-ics.service
+Conflicts=usb_media_remote.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/raspi0-gadget-setup/setup-usb-gadget
+ExecStop=/usr/lib/raspi0-gadget-setup/stop-usb-gadget
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+G=/sys/kernel/config/usb_gadget/raspi0-remote
+[ -d "$G" ] || exit 0
+printf '\n' > "$G/UDC"
+for config in "$G"/configs/*; do
+    [ -d "$config" ] || continue
+    find "$config" -maxdepth 1 -type l -delete
+done
+rm -f "$G/os_desc/c.1"
+for function in "$G"/functions/*; do
+    [ -d "$function" ] || continue
+    rmdir "$function/os_desc/interface.rndis" 2>/dev/null || true
+    rmdir "$function" 2>/dev/null || true
+done
+for config in "$G"/configs/*; do
+    [ -d "$config/strings/0x409" ] && rmdir "$config/strings/0x409"
+    [ -d "$config" ] && rmdir "$config"
+done
+[ -d "$G/strings/0x409" ] && rmdir "$G/strings/0x409"
+rmdir "$G"

@@ -1,0 +1,1 @@
+SUBSYSTEM=="misc", KERNEL=="hidg[0-2]", GROUP="raspi0-remote", MODE="0660"

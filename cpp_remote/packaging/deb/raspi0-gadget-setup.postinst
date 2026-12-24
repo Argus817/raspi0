@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    configure)
+        if ! getent group raspi0-remote >/dev/null; then
+            addgroup --system raspi0-remote
+        fi
+        /usr/lib/raspi0-gadget-setup/raspi0-gadget-setup enable
+        echo "raspi0-gadget-setup is configured. Reboot manually before installing the web UI."
+        ;;
+esac
+
+exit 0
