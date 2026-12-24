@@ -66,6 +66,8 @@ install -m 0755 "$PROJECT_DIR/packaging/gadget/stop-usb-gadget" \
     "$gadget/usr/lib/raspi0-gadget-setup/stop-usb-gadget"
 install -m 0755 "$PROJECT_DIR/packaging/gadget/usb-ics-watch" \
     "$gadget/usr/lib/raspi0-gadget-setup/usb-ics-watch"
+install -m 0644 "$PROJECT_DIR/packaging/gadget/90-raspi0-remote-gadget.conf" \
+    "$gadget/usr/lib/raspi0-gadget-setup/90-raspi0-remote-gadget.conf"
 install -m 0644 "$PROJECT_DIR/packaging/gadget/network/"*.nmconnection \
     "$gadget/usr/lib/raspi0-gadget-setup/network/"
 install -m 0600 "$PROJECT_DIR/packaging/gadget/access-point.conf" \

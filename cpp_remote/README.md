@@ -61,7 +61,7 @@ workflow run. It contains:
   defaults, and an enabled systemd service. It depends on
   `raspi0-gadget-setup` and starts automatically. Its version includes the
   GitHub Actions run number so later artifacts can upgrade an earlier install.
-  The setup package is currently version `1.0.1`; bump `GADGET_VERSION` in the
+  The setup package is currently version `1.0.2`; bump `GADGET_VERSION` in the
   workflow when making another setup-package release. It backs up the boot
   configuration and converts an existing DWC2 host-mode overlay to peripheral
   mode during setup.

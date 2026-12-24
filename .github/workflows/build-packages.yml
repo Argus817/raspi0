@@ -44,7 +44,7 @@ jobs:
       - name: Build packages in Raspberry Pi OS Trixie ARMv6
         env:
           VERSION: 0.1.0+${{ github.run_number }}
-          GADGET_VERSION: 1.0.1
+          GADGET_VERSION: 1.0.2
         run: |
           docker run --rm --platform linux/arm/v6 \
             --entrypoint /bin/sh \
@@ -60,6 +60,7 @@ jobs:
               ./packaging/build-packages.sh
               set -- build/packages/raspi0-gadget-setup_*_armhf.deb
               test "$(dpkg-deb --field "$1" Architecture)" = armhf
+              dpkg-deb --contents "$1" | grep -Fq './usr/lib/raspi0-gadget-setup/90-raspi0-remote-gadget.conf'
               set -- build/packages/raspi0-remote_*_armhf.deb
               test "$(dpkg-deb --field "$1" Architecture)" = armhf
             '
