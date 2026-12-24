@@ -133,6 +133,7 @@ channel=6
 
 [wifi-security]
 key-mgmt=wpa-psk
+pmf=1
 psk=$AP_PASSWORD
 
 [ipv4]

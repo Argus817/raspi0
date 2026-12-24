@@ -44,7 +44,7 @@ jobs:
       - name: Build packages in Raspberry Pi OS Trixie ARMv6
         env:
           VERSION: 0.1.0+${{ github.run_number }}
-          GADGET_VERSION: 1.0.2
+          GADGET_VERSION: 1.0.3
         run: |
           docker run --rm --platform linux/arm/v6 \
             --entrypoint /bin/sh \

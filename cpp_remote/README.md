@@ -23,6 +23,29 @@ The setup package configures:
 - NetworkManager shared mode on the AP, so clients can use the host's USB
   internet connection when it is being shared.
 
+On a Linux host using NetworkManager, enable sharing on the host's USB Ethernet
+connection (not on the Pi). Find the connection profile for the Pi's RNDIS
+adapter with:
+
+```sh
+nmcli -f DEVICE,TYPE,STATE,CONNECTION device
+nmcli -f NAME,TYPE,DEVICE connection show --active
+```
+
+Set that host-side profile to shared mode, replacing the placeholder with its
+connection name:
+
+```sh
+sudo nmcli connection modify "<Pi USB connection>" ipv4.method shared
+sudo nmcli connection up "<Pi USB connection>"
+```
+
+The host must also have working internet through another connection. Once the
+Pi receives the host's DHCP lease and gateway, its USB watchdog switches from
+the `10.12.194.1` fallback profile to the host-client profile. Without host
+sharing, the fallback USB link remains available but does not provide the Pi
+with internet access.
+
 Open `http://192.168.4.1:8080` from a phone or computer connected to the Pi AP.
 In direct USB fallback mode, open `http://10.12.194.1:8080`. When USB host
 sharing is enabled, the Pi obtains its address from the host; the AP address
@@ -61,7 +84,7 @@ workflow run. It contains:
   defaults, and an enabled systemd service. It depends on
   `raspi0-gadget-setup` and starts automatically. Its version includes the
   GitHub Actions run number so later artifacts can upgrade an earlier install.
-  The setup package is currently version `1.0.2`; bump `GADGET_VERSION` in the
+  The setup package is currently version `1.0.3`; bump `GADGET_VERSION` in the
   workflow when making another setup-package release. It backs up the boot
   configuration and converts an existing DWC2 host-mode overlay to peripheral
   mode during setup.
